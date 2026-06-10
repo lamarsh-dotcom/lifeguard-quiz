@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="수상구조사 필기 퀴즈">
+  <rect width="192" height="192" rx="38" fill="#0f6f68"/>
+  <path d="M34 119c17-12 35-12 54 0 18 12 36 12 70 0v28c-34 12-52 12-70 0-19-12-37-12-54 0v-28z" fill="#f5bf45"/>
+  <circle cx="96" cy="70" r="32" fill="#fffdf8"/>
+  <circle cx="96" cy="70" r="17" fill="#c9432b"/>
+  <path d="M55 69h82M96 28v82" stroke="#0f6f68" stroke-width="11" stroke-linecap="round"/>
+</svg>

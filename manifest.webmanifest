@@ -1,0 +1,16 @@
+{
+  "name": "수상구조사 필기 퀴즈",
+  "short_name": "수상구조사",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#fffdf8",
+  "theme_color": "#0f6f68",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
