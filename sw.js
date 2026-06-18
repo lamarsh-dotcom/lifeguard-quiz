@@ -1,12 +1,12 @@
-const CACHE_NAME = "lifeguard-quiz-v2";
+const CACHE_NAME = "lifeguard-quiz-v3";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
-  "./questions.js",
-  "./manifest.webmanifest",
-  "./icon.svg"
+  "./styles.css?v=20260618-resume2",
+  "./app.js?v=20260618-resume2",
+  "./questions.js?v=20260618-resume2",
+  "./manifest.webmanifest?v=20260618-resume2",
+  "./icon.svg?v=20260618-resume2"
 ];
 
 self.addEventListener("install", (event) => {

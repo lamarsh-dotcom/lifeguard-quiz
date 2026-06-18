@@ -84,6 +84,12 @@
     saveStore();
   }
 
+  function saveCurrentQuizIfNeeded() {
+    if (ui.screen === "quiz") {
+      saveCurrentQuiz();
+    }
+  }
+
   function clearResumeQuiz() {
     if (!store.resumeQuiz) return;
     store.resumeQuiz = null;
@@ -771,6 +777,14 @@
     }
     ui.selectedPartIds = [...selected];
     renderHome();
+  });
+
+  window.addEventListener("pagehide", saveCurrentQuizIfNeeded);
+  window.addEventListener("beforeunload", saveCurrentQuizIfNeeded);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      saveCurrentQuizIfNeeded();
+    }
   });
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
