@@ -29,10 +29,11 @@
       return {
         wrongIds: Array.isArray(saved.wrongIds) ? saved.wrongIds : [],
         stats: saved.stats && typeof saved.stats === "object" ? saved.stats : {},
-        resumeQuiz: normalizeResumeQuiz(saved.resumeQuiz)
+        resumeQuiz: normalizeResumeQuiz(saved.resumeQuiz),
+        resumeByPart: normalizeResumeByPart(saved.resumeByPart)
       };
     } catch {
-      return { wrongIds: [], stats: {}, resumeQuiz: null };
+      return { wrongIds: [], stats: {}, resumeQuiz: null, resumeByPart: {} };
     }
   }
 
@@ -52,6 +53,7 @@
     return {
       title: typeof savedQuiz.title === "string" ? savedQuiz.title : "이어 풀기",
       mode: typeof savedQuiz.mode === "string" ? savedQuiz.mode : "resume",
+      partId: typeof savedQuiz.partId === "string" ? savedQuiz.partId : inferResumePartId(savedQuiz, quizQuestions),
       questionIds: savedQuiz.questionIds,
       index,
       selectedIndex: Number.isInteger(savedQuiz.selectedIndex) ? savedQuiz.selectedIndex : null,
@@ -62,11 +64,32 @@
     };
   }
 
+  function inferResumePartId(savedQuiz, quizQuestions) {
+    if (!["part", "part-random"].includes(savedQuiz.mode)) return null;
+    const partId = quizQuestions[0]?.partId;
+    return partId && quizQuestions.every((question) => question.partId === partId) ? partId : null;
+  }
+
+  function normalizeResumeByPart(savedByPart) {
+    const normalized = {};
+    if (!savedByPart || typeof savedByPart !== "object") return normalized;
+
+    for (const part of bank.parts) {
+      const savedQuiz = normalizeResumeQuiz(savedByPart[part.id]);
+      if (savedQuiz && savedQuiz.partId === part.id) {
+        normalized[part.id] = savedQuiz;
+      }
+    }
+
+    return normalized;
+  }
+
   function serializeCurrentQuiz() {
     if (!currentQuiz || ui.screen !== "quiz") return null;
     return {
       title: currentQuiz.title,
       mode: currentQuiz.mode,
+      partId: currentQuiz.partId || null,
       questionIds: currentQuiz.questions.map((question) => question.id),
       index: currentQuiz.index,
       selectedIndex: currentQuiz.selectedIndex,
@@ -80,7 +103,12 @@
   function saveCurrentQuiz() {
     const savedQuiz = serializeCurrentQuiz();
     if (!savedQuiz) return;
-    store.resumeQuiz = savedQuiz;
+    if (savedQuiz.partId) {
+      store.resumeByPart = store.resumeByPart || {};
+      store.resumeByPart[savedQuiz.partId] = savedQuiz;
+    } else {
+      store.resumeQuiz = savedQuiz;
+    }
     saveStore();
   }
 
@@ -91,13 +119,16 @@
   }
 
   function clearResumeQuiz() {
-    if (!store.resumeQuiz) return;
-    store.resumeQuiz = null;
+    if (currentQuiz?.partId && store.resumeByPart?.[currentQuiz.partId]) {
+      delete store.resumeByPart[currentQuiz.partId];
+    } else {
+      store.resumeQuiz = null;
+    }
     saveStore();
   }
 
-  function restoreResumeQuiz() {
-    const savedQuiz = normalizeResumeQuiz(store.resumeQuiz);
+  function restoreResumeQuiz(savedResume) {
+    const savedQuiz = normalizeResumeQuiz(savedResume || store.resumeQuiz);
     if (!savedQuiz) {
       clearResumeQuiz();
       renderHome();
@@ -107,6 +138,7 @@
     currentQuiz = {
       title: savedQuiz.title,
       mode: savedQuiz.mode,
+      partId: savedQuiz.partId,
       questions: savedQuiz.questionIds.map((id) => questionById.get(id)),
       index: savedQuiz.index,
       selectedIndex: savedQuiz.selectedIndex,
@@ -118,6 +150,16 @@
     ui.screen = "quiz";
     render();
     scrollToTop();
+  }
+
+  function getPartResume(partId) {
+    const savedByPart = normalizeResumeQuiz(store.resumeByPart?.[partId]);
+    if (savedByPart && savedByPart.partId === partId) return savedByPart;
+
+    const legacyResume = normalizeResumeQuiz(store.resumeQuiz);
+    if (legacyResume && legacyResume.partId === partId) return legacyResume;
+
+    return null;
   }
 
   function escapeHtml(value) {
@@ -235,7 +277,7 @@
     saveStore();
   }
 
-  function startQuiz({ title, mode, questions: quizQuestions }) {
+  function startQuiz({ title, mode, partId = null, questions: quizQuestions }) {
     if (!quizQuestions.length) {
       window.alert("풀 문제가 없습니다.");
       return;
@@ -244,6 +286,7 @@
     currentQuiz = {
       title,
       mode,
+      partId,
       questions: quizQuestions,
       index: 0,
       selectedIndex: null,
@@ -301,8 +344,6 @@
             <span class="metric-label">오답노트</span>
           </div>
         </div>
-
-        ${renderResumeCard()}
 
         <nav class="tabs" aria-label="퀴즈 메뉴">
           ${renderTabButton("parts", "파트별")}
@@ -371,6 +412,8 @@
   function renderPartCard(part) {
     const stats = getPartStats(part.id);
     const accuracy = stats.attempts ? Math.round((stats.correct / stats.attempts) * 100) : 0;
+    const resume = getPartResume(part.id);
+    const resumeText = resume ? `${resume.index + 1}/${resume.questionIds.length} 진행 중` : "";
 
     return `
       <article class="part-card">
@@ -378,11 +421,13 @@
           <div>
             <h3 class="part-title">${escapeHtml(part.title)}</h3>
             <p class="part-meta">${escapeHtml(part.count)}문제 · 경험 ${escapeHtml(stats.attemptedQuestions)}문제 · 정답률 ${escapeHtml(accuracy)}%</p>
+            ${resume ? `<p class="part-resume-meta">${escapeHtml(resumeText)}</p>` : ""}
           </div>
           <span class="part-number">PART ${String(part.number).padStart(2, "0")}</span>
         </div>
-        <div class="part-actions">
-          <button class="button primary full" type="button" data-action="start-part" data-part-id="${escapeHtml(part.id)}">전체 풀기</button>
+        <div class="part-actions ${resume ? "has-resume" : ""}">
+          ${resume ? `<button class="button primary full" type="button" data-action="resume-part" data-part-id="${escapeHtml(part.id)}">이어 풀기</button>` : ""}
+          <button class="button ${resume ? "secondary" : "primary"} full" type="button" data-action="start-part" data-part-id="${escapeHtml(part.id)}">${resume ? "처음부터" : "전체 풀기"}</button>
           <button class="button secondary full" type="button" data-action="start-part-random" data-part-id="${escapeHtml(part.id)}">랜덤 20</button>
         </div>
       </article>
@@ -642,6 +687,11 @@
       return;
     }
 
+    if (action === "resume-part" && partId) {
+      restoreResumeQuiz(getPartResume(partId));
+      return;
+    }
+
     if (action === "discard-resume") {
       clearResumeQuiz();
       renderHome();
@@ -653,6 +703,7 @@
       startQuiz({
         title: `PART ${String(part.number).padStart(2, "0")} ${part.title}`,
         mode: "part",
+        partId,
         questions: questionsByPart.get(partId) || []
       });
       return;
@@ -663,6 +714,7 @@
       startQuiz({
         title: `PART ${String(part.number).padStart(2, "0")} 랜덤 20`,
         mode: "part-random",
+        partId,
         questions: sample(questionsByPart.get(partId) || [], 20)
       });
       return;

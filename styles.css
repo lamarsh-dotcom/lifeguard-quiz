@@ -249,6 +249,13 @@ button {
   font-size: 0.8rem;
 }
 
+.part-resume-meta {
+  margin: 6px 0 0;
+  color: var(--teal-strong);
+  font-size: 0.8rem;
+  font-weight: 850;
+}
+
 .part-number {
   flex: 0 0 auto;
   align-self: flex-start;
@@ -272,7 +279,13 @@ button {
 }
 
 .part-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 12px;
+}
+
+.part-actions.has-resume {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .button {
@@ -692,6 +705,11 @@ button {
   .bottom-actions,
   .resume-actions {
     flex-direction: column;
+  }
+
+  .part-actions,
+  .part-actions.has-resume {
+    grid-template-columns: 1fr;
   }
 
   .part-actions .button,
