@@ -137,6 +137,40 @@ button {
   line-height: 1.25;
 }
 
+.resume-card {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #b8d7d1;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, #f1fbf7, #fff8e8);
+}
+
+.resume-label {
+  margin: 0 0 4px;
+  color: var(--teal-strong);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.resume-title {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.resume-meta {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.resume-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -655,12 +689,14 @@ button {
   }
 
   .part-actions,
-  .bottom-actions {
+  .bottom-actions,
+  .resume-actions {
     flex-direction: column;
   }
 
   .part-actions .button,
-  .bottom-actions .button {
+  .bottom-actions .button,
+  .resume-actions .button {
     width: 100%;
   }
 

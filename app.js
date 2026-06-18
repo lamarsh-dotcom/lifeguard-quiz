@@ -28,15 +28,90 @@
       const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
       return {
         wrongIds: Array.isArray(saved.wrongIds) ? saved.wrongIds : [],
-        stats: saved.stats && typeof saved.stats === "object" ? saved.stats : {}
+        stats: saved.stats && typeof saved.stats === "object" ? saved.stats : {},
+        resumeQuiz: normalizeResumeQuiz(saved.resumeQuiz)
       };
     } catch {
-      return { wrongIds: [], stats: {} };
+      return { wrongIds: [], stats: {}, resumeQuiz: null };
     }
   }
 
   function saveStore() {
     localStorage.setItem(storageKey, JSON.stringify(store));
+  }
+
+  function normalizeResumeQuiz(savedQuiz) {
+    if (!savedQuiz || !Array.isArray(savedQuiz.questionIds)) return null;
+
+    const quizQuestions = savedQuiz.questionIds.map((id) => questionById.get(id));
+    if (!quizQuestions.length || quizQuestions.some((question) => !question)) return null;
+
+    const index = Number.isInteger(savedQuiz.index) ? savedQuiz.index : 0;
+    if (index < 0 || index >= quizQuestions.length) return null;
+
+    return {
+      title: typeof savedQuiz.title === "string" ? savedQuiz.title : "이어 풀기",
+      mode: typeof savedQuiz.mode === "string" ? savedQuiz.mode : "resume",
+      questionIds: savedQuiz.questionIds,
+      index,
+      selectedIndex: Number.isInteger(savedQuiz.selectedIndex) ? savedQuiz.selectedIndex : null,
+      checked: Boolean(savedQuiz.checked),
+      answers: Array.isArray(savedQuiz.answers) ? savedQuiz.answers : [],
+      sessionWrongIds: Array.isArray(savedQuiz.sessionWrongIds) ? savedQuiz.sessionWrongIds : [],
+      savedAt: typeof savedQuiz.savedAt === "string" ? savedQuiz.savedAt : null
+    };
+  }
+
+  function serializeCurrentQuiz() {
+    if (!currentQuiz || ui.screen !== "quiz") return null;
+    return {
+      title: currentQuiz.title,
+      mode: currentQuiz.mode,
+      questionIds: currentQuiz.questions.map((question) => question.id),
+      index: currentQuiz.index,
+      selectedIndex: currentQuiz.selectedIndex,
+      checked: currentQuiz.checked,
+      answers: currentQuiz.answers,
+      sessionWrongIds: currentQuiz.sessionWrongIds,
+      savedAt: new Date().toISOString()
+    };
+  }
+
+  function saveCurrentQuiz() {
+    const savedQuiz = serializeCurrentQuiz();
+    if (!savedQuiz) return;
+    store.resumeQuiz = savedQuiz;
+    saveStore();
+  }
+
+  function clearResumeQuiz() {
+    if (!store.resumeQuiz) return;
+    store.resumeQuiz = null;
+    saveStore();
+  }
+
+  function restoreResumeQuiz() {
+    const savedQuiz = normalizeResumeQuiz(store.resumeQuiz);
+    if (!savedQuiz) {
+      clearResumeQuiz();
+      renderHome();
+      return;
+    }
+
+    currentQuiz = {
+      title: savedQuiz.title,
+      mode: savedQuiz.mode,
+      questions: savedQuiz.questionIds.map((id) => questionById.get(id)),
+      index: savedQuiz.index,
+      selectedIndex: savedQuiz.selectedIndex,
+      checked: savedQuiz.checked,
+      answers: savedQuiz.answers,
+      sessionWrongIds: savedQuiz.sessionWrongIds
+    };
+    store.resumeQuiz = savedQuiz;
+    ui.screen = "quiz";
+    render();
+    scrollToTop();
   }
 
   function escapeHtml(value) {
@@ -171,6 +246,7 @@
       sessionWrongIds: []
     };
     ui.screen = "quiz";
+    saveCurrentQuiz();
     render();
     scrollToTop();
   }
@@ -220,6 +296,8 @@
           </div>
         </div>
 
+        ${renderResumeCard()}
+
         <nav class="tabs" aria-label="퀴즈 메뉴">
           ${renderTabButton("parts", "파트별")}
           ${renderTabButton("mixed", "혼합 20")}
@@ -227,6 +305,29 @@
         </nav>
 
         ${renderActivePanel()}
+      </section>
+    `;
+  }
+
+  function renderResumeCard() {
+    const savedQuiz = normalizeResumeQuiz(store.resumeQuiz);
+    if (!savedQuiz) return "";
+
+    const currentNumber = savedQuiz.index + 1;
+    const total = savedQuiz.questionIds.length;
+    const answered = savedQuiz.answers.filter(Boolean).length;
+
+    return `
+      <section class="resume-card" aria-label="진행 중인 풀이">
+        <div>
+          <p class="resume-label">진행 중</p>
+          <h2 class="resume-title">${escapeHtml(savedQuiz.title)}</h2>
+          <p class="resume-meta">${escapeHtml(currentNumber)} / ${escapeHtml(total)}번 진행 · 채점 ${escapeHtml(answered)}문제</p>
+        </div>
+        <div class="resume-actions">
+          <button class="button primary full" type="button" data-action="resume-quiz">이어 풀기</button>
+          <button class="button secondary full" type="button" data-action="discard-resume">처음부터</button>
+        </div>
       </section>
     `;
   }
@@ -494,6 +595,7 @@
       correct: isCorrect
     };
     recordAnswer(question, currentQuiz.selectedIndex, isCorrect);
+    saveCurrentQuiz();
     renderQuiz();
   }
 
@@ -501,6 +603,7 @@
     if (!currentQuiz || !currentQuiz.checked) return;
     if (currentQuiz.index >= currentQuiz.questions.length - 1) {
       ui.screen = "result";
+      clearResumeQuiz();
       renderResult();
       scrollToTop();
       return;
@@ -508,6 +611,7 @@
     currentQuiz.index += 1;
     currentQuiz.selectedIndex = null;
     currentQuiz.checked = false;
+    saveCurrentQuiz();
     renderQuiz();
     scrollToTop();
   }
@@ -523,6 +627,17 @@
 
     if (action === "switch-tab") {
       ui.tab = trigger.dataset.tab || "parts";
+      renderHome();
+      return;
+    }
+
+    if (action === "resume-quiz") {
+      restoreResumeQuiz();
+      return;
+    }
+
+    if (action === "discard-resume") {
+      clearResumeQuiz();
       renderHome();
       return;
     }
@@ -595,6 +710,11 @@
     }
 
     if (action === "quiz-home") {
+      if (ui.screen === "quiz") {
+        saveCurrentQuiz();
+      } else {
+        clearResumeQuiz();
+      }
       currentQuiz = null;
       ui.screen = "home";
       renderHome();
@@ -605,6 +725,7 @@
     if (action === "select-answer") {
       if (!currentQuiz || currentQuiz.checked) return;
       currentQuiz.selectedIndex = Number(trigger.dataset.index);
+      saveCurrentQuiz();
       renderQuiz();
       return;
     }
